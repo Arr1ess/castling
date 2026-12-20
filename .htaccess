@@ -1,0 +1,88 @@
+# Castling — служебные настройки Apache
+# (nginx на Beget отдаёт статику сам, но PHP-запросы и правила ниже работают)
+
+AddDefaultCharset UTF-8
+DirectoryIndex index.php index.html
+Options -Indexes
+
+# ---------------------------------------------------------------
+# 1. Канонический хост и HTTPS.
+#    Работает только когда запрос пришёл на castling.online,
+#    поэтому тестовый домен *.beget.tech не затрагивается.
+# ---------------------------------------------------------------
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  RewriteCond %{HTTP_HOST} ^www\.castling\.online$ [NC,OR]
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP_HOST} ^(www\.)?castling\.online$ [NC]
+  RewriteRule ^ https://castling.online%{REQUEST_URI} [L,R=301]
+
+  # /sitemap.xml отдаётся динамически из sitemap.php (актуальный lastmod)
+  RewriteRule ^sitemap\.xml$ sitemap.php [L]
+
+  # Старые адреса и неканонический index.php
+  RewriteRule ^index\.html$ / [L,R=301]
+  RewriteCond %{THE_REQUEST} \s/+index\.php[\s?] [NC]
+  RewriteRule ^index\.php$ / [L,R=301]
+  RewriteRule ^send\.php$ - [L]
+</IfModule>
+
+# ---------------------------------------------------------------
+# 2. Закрываем служебные файлы от прямого доступа
+# ---------------------------------------------------------------
+<FilesMatch "^\.">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<FilesMatch "\.(md|log|lock|sql|bak|ini|dist)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Заявки, лимиты и внутренние шаблоны не должны быть доступны по HTTP.
+RedirectMatch 404 ^/(?:partials|data)(?:/|$)
+
+# ---------------------------------------------------------------
+# 3. Заголовки безопасности
+# ---------------------------------------------------------------
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), interest-cohort=()"
+  Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'self'; object-src 'none'"
+</IfModule>
+
+# ---------------------------------------------------------------
+# 4. Кеширование статики
+# ---------------------------------------------------------------
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 30 days"
+  ExpiresByType application/javascript "access plus 30 days"
+  ExpiresByType image/png "access plus 30 days"
+  ExpiresByType image/svg+xml "access plus 30 days"
+  ExpiresByType image/webp "access plus 30 days"
+  ExpiresByType font/woff2 "access plus 365 days"
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml
+</IfModule>
+
+# ---------------------------------------------------------------
+# 5. Ошибки
+# ---------------------------------------------------------------
+ErrorDocument 404 /404.php

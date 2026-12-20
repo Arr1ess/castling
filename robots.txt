@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /thanks.php
+Disallow: /send.php
+Disallow: /data/
+Disallow: /partials/
+Disallow: /*?sent=
+
+Sitemap: https://castling.online/sitemap.xml

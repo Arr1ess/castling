@@ -1,0 +1,21 @@
+# Local secrets
+.env
+
+# Submitted leads and rate-limit data
+data/leads.php
+data/rl/
+data/prices.json
+data/directus-token.json
+data/directus-api-credentials.json
+
+# Logs and editor settings
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Agent workspace and temporary artifacts
+.qwen/
+site.zip
+console.log(t.slice(0

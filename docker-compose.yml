@@ -1,0 +1,92 @@
+# Castling — локальное окружение, приближённое к боевому хостингу:
+# nginx 1.30.7 (как на сервере cooper) + PHP-FPM 8.3 + PostgreSQL + Directus.
+#
+# Все секреты и настройки — в файле .env в корне проекта (см. .env.example).
+#
+#   docker compose up -d          — поднять всё
+#   сайт:  http://localhost:8080
+#   Directus: http://localhost:8055 (вход: email/пароль из .env)
+
+name: castling
+
+services:
+  nginx:
+    image: nginx:1.30.7-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/var/www/html:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
+    depends_on:
+      - php
+    restart: unless-stopped
+
+  php:
+    image: php:8.3-fpm-alpine
+    volumes:
+      - ./:/var/www/html
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-directus}
+      POSTGRES_USER: ${POSTGRES_USER:-directus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-directus} -d $${POSTGRES_DB:-directus}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  directus:
+    image: directus/directus:12.7.0
+    environment:
+      SECRET: ${DIRECTUS_SECRET:?Set DIRECTUS_SECRET in .env}
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL:-admin@castling.local}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD:?Set DIRECTUS_ADMIN_PASSWORD in .env}
+      DB_CLIENT: pg
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: ${POSTGRES_DB:-directus}
+      DB_USER: ${POSTGRES_USER:-directus}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - directus-uploads:/directus/uploads
+    ports:
+      - "8055:8055"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8055/server/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+    restart: unless-stopped
+
+  # Настройка Directus: коллекции leads/prices, начальные цены, роль site
+  # и пользователь site-api (учётные данные в data/directus-api-credentials.json).
+  directus-setup:
+    image: curlimages/curl:latest
+    environment:
+      DIRECTUS_URL: http://directus:8055
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL:-admin@castling.local}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD}
+    volumes:
+      - ./docker/directus-bootstrap.sh:/bootstrap.sh:ro
+      - ./:/site
+    entrypoint: ["sh", "/bootstrap.sh"]
+    depends_on:
+      directus:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  pgdata:
+  directus-uploads:
